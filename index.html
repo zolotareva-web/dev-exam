@@ -3,21 +3,32 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Экзаменационная платформа: HTML5 и CSS3</title>
-  <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="assets/editor/editor.css">
+  <meta http-equiv="Content-Security-Policy" content="frame-src 'self' blob:;">
+  <title>DevExam — экзаменационная платформа</title>
+  <link rel="stylesheet" href="style.css?v=universal-exams-1">
+  <link rel="stylesheet" href="assets/editor/editor.css?v=universal-exams-1">
 </head>
 <body>
   <!-- Экран входа -->
-  <section id="start-screen" class="screen active">
+  <section id="selection-screen" class="screen active">
+    <div class="selection-container"><div class="brand-badge">DEVEXAM</div><h1>Выберите экзамен</h1><p class="subtitle">Теория, практика и результаты в одной платформе</p>
+      <div class="exam-cards">
+        <button type="button" class="exam-card" data-exam="html-css"><strong>Основы веб-разработки</strong><span>HTML5 и CSS3</span><span>60 минут · 100 баллов · 2 варианта</span><b>Выбрать экзамен →</b></button>
+        <button type="button" class="exam-card" data-exam="javascript"><strong>JavaScript</strong><span>Программирование веб-интерфейсов</span><span>90 минут · 100 баллов · 2 варианта</span><b>Выбрать экзамен →</b></button>
+      </div>
+      <button id="btn-open-teacher-selection" type="button" class="btn btn-subtle">Режим преподавателя</button>
+    </div>
+  </section>
+  <section id="start-screen" class="screen">
     <div class="start-container">
       <div class="brand-badge">АВТОНОМНАЯ АТТЕСТАЦИОННАЯ СИСТЕМА</div>
-      <h1>Итоговый экзамен по HTML5 и CSS3</h1>
-      <p class="subtitle">Локальная среда тестирования и автоматической проверки вёрстки</p>
+      <button type="button" class="btn btn-subtle btn-sm" data-exam-selection>← Выбрать другой экзамен</button>
+      <h1 id="registration-title">Экзамен</h1>
+      <p id="registration-subtitle" class="subtitle"></p>
 
       <div class="exam-rules-grid">
         <div class="rule-card">
-          <div class="rule-value">60 мин</div>
+          <div id="registration-duration" class="rule-value">60 мин</div>
           <div class="rule-label">Время на выполнение</div>
         </div>
         <div class="rule-card">
@@ -50,7 +61,7 @@
         </div>
 
         <div class="notice-box">
-          <strong>Правила экзамена:</strong> по кнопке начала откроется полноэкранный режим и начнётся отсчёт 60:00. Выход из полного экрана, скрытие страницы, потеря фокуса окна и сочетания открытия инструментов разработчика фиксируются в журнале попытки. ПКМ отключён: при нажатии появится предупреждение без записи в журнал. Журнал включается в файл результата. Прогресс сохраняется после обновления страницы.
+          <strong>Правила экзамена:</strong> по кнопке начала откроется полноэкранный режим и начнётся отсчёт <span id="registration-rules-time">60:00</span>. Выход из полного экрана, скрытие страницы, потеря фокуса окна и сочетания открытия инструментов разработчика фиксируются в журнале попытки. ПКМ отключён: при нажатии появится предупреждение без записи в журнал. Журнал включается в файл результата. Прогресс сохраняется после обновления страницы.
         </div>
 
         <button type="submit" id="btn-start-exam" class="btn btn-primary btn-lg">Начать экзамен</button>
@@ -107,6 +118,7 @@
     </header>
 
     <main class="exam-workspace">
+      <p id="review-data-notice" class="notice-box" hidden>В старом отчёте не сохранены ответы или подробные результаты проверки. Доступные данные показаны без повторного оценивания.</p>
       <!-- Задание 1: Тест -->
       <div id="view-task1" class="task-view active">
         <div class="quiz-container">
@@ -309,7 +321,7 @@
 
       <div class="results-content">
         <div class="results-header">
-          <div class="brand-badge">ЗАЩИЩЁННЫЙ ПРОТОКОЛ РЕЗУЛЬТАТОВ</div>
+          <div class="brand-badge">РЕЗУЛЬТАТЫ ЭКЗАМЕНА</div>
           <h1>Экзамен завершён</h1>
           <p id="res-finish-reason" class="subtitle"></p>
         </div>
@@ -319,6 +331,9 @@
             <h3>Данные экзаменуемого</h3>
             <dl class="meta-list">
               <div><dt>ФИО:</dt><dd id="res-fio">—</dd></div>
+              <div><dt>Экзамен:</dt><dd id="res-exam-name">—</dd></div>
+              <div><dt>Начало:</dt><dd id="res-start-time">—</dd></div>
+              <div><dt>Завершение:</dt><dd id="res-end-time">—</dd></div>
               <div><dt>Группа:</dt><dd id="res-group">—</dd></div>
               <div><dt>Вариант:</dt><dd id="res-variant">—</dd></div>
               <div><dt>Затраченное время:</dt><dd id="res-time-spent">—</dd></div>
@@ -355,13 +370,14 @@
 
         <details id="res-security-log" class="security-log"></details>
         <div class="signature-box">
-          <div class="signature-label">Код верификации (цифровая подпись SHA-256):</div>
+          <div class="signature-label">Контрольная сумма отчёта (SHA-256):</div>
           <code id="res-signature" class="signature-code">—</code>
         </div>
 
         <div class="results-actions">
           <button type="button" id="btn-download-json" class="btn btn-primary btn-lg">Скачать файл результата (.json)</button>
-          <button type="button" id="btn-review-from-results" class="btn btn-outline btn-lg">Просмотр работы ученика (PIN)</button>
+          <button type="button" id="btn-review-from-results" class="btn btn-primary btn-lg">Посмотреть ответы</button>
+          <button type="button" class="btn btn-outline" data-exam-selection>Выбрать экзамен</button>
           <button type="button" id="btn-restart-from-results" class="btn btn-subtle">Пересдать / Сбросить (PIN преподавателя)</button>
         </div>
       </div>
@@ -384,6 +400,7 @@
         </div>
       </header>
 
+      <div class="teacher-filters"><label>Экзамен<select id="teacher-exam-filter"><option value="">Все экзамены</option><option value="html-css">Основы веб-разработки</option><option value="javascript">JavaScript</option></select></label><label>Группа<input id="teacher-group-filter" placeholder="Фильтр по группе"></label><label>ФИО<input id="teacher-search" placeholder="Поиск по ФИО"></label></div>
       <div id="teacher-dropzone" class="dropzone">
         <div class="dropzone-content">
           <strong>Перетащите сюда файлы результатов (.json)</strong>
@@ -397,8 +414,8 @@
 
       <div id="teacher-stats" class="teacher-stats hidden">
         <div class="stat-pill">Всего работ: <strong id="stat-total">0</strong></div>
-        <div class="stat-pill stat-ok">Подлинники: <strong id="stat-valid">0</strong></div>
-        <div class="stat-pill stat-err">Ошибка подписи: <strong id="stat-invalid">0</strong></div>
+        <div class="stat-pill stat-ok">Контрольная сумма совпадает: <strong id="stat-valid">0</strong></div>
+        <div class="stat-pill stat-err">Несовпадение суммы: <strong id="stat-invalid">0</strong></div>
         <div class="stat-pill stat-warn">Подозрение на плагиат: <strong id="stat-plagiarism">0</strong></div>
       </div>
 
@@ -408,6 +425,7 @@
             <tr>
               <th>№</th>
               <th>ФИО</th>
+              <th>Экзамен</th>
               <th>Группа</th>
               <th>Вар.</th>
               <th>Решённые задачи (1–5)</th>
@@ -458,6 +476,7 @@
 
   <!-- Скрытая песочница для точного вычисления DOM и getComputedStyle -->
   <iframe id="grading-sandbox" title="Sandbox" aria-hidden="true"></iframe>
+  <div id="js-check-host" aria-hidden="true"></div>
 
   <!-- Уведомления -->
   <div id="toast-container" class="toast-container"></div>
@@ -474,9 +493,13 @@
     <div><button id="guard-return" type="button" class="btn btn-danger">Вернуться в полный экран</button>
     <button id="guard-dismiss" type="button" class="btn btn-outline">Понятно</button></div>
   </aside>
-  <script defer src="exam-guard.js"></script>
-  <script defer src="assets/editor/editor.js?v=tag-completion-1"></script>
+  <script defer src="exam-guard.js?v=universal-exams-1"></script>
+  <script defer src="assets/editor/editor.js?v=universal-exams-1"></script>
   <script defer src="questions.js"></script>
-  <script defer src="app.js?v=results-interaction-1"></script>
+  <script defer src="exams/javascript.js"></script>
+  <script defer src="exams/registry.js"></script>
+  <script defer src="assets/runtime/runtime.js"></script>
+  <script defer src="javascript-exam.js"></script>
+  <script defer src="app.js?v=universal-exams-1"></script>
 </body>
 </html>

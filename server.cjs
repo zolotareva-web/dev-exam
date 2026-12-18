@@ -5,13 +5,13 @@ const { execFile } = require('node:child_process');
 const root = __dirname;
 const port = Number(process.env.PORT || 8080);
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.ttf': 'font/ttf', '.txt': 'text/plain; charset=utf-8' };
-const publicFiles = new Set(['index.html', 'app.js', 'exam-guard.js', 'questions.js', 'style.css']);
+const publicFiles = new Set(['index.html', 'app.js', 'exam-guard.js', 'questions.js', 'style.css','javascript-exam.js','exams/javascript.js','exams/registry.js']);
 const server = http.createServer((req, res) => {
   let name;
   try { name = decodeURIComponent(new URL(req.url, 'http://localhost').pathname).replace(/^\/+/, '') || 'index.html'; }
   catch { res.writeHead(400).end(); return; }
   const file = path.resolve(root, name);
-  const assets = path.join(root, 'assets', 'editor') + path.sep;
+  const assets = path.join(root, 'assets') + path.sep;
   if ((!publicFiles.has(name) && !file.startsWith(assets)) || !['GET', 'HEAD'].includes(req.method)) {
     res.writeHead(404).end(); return;
   }

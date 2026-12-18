@@ -3,6 +3,8 @@ import 'monaco-editor/languages/definitions/html/register.js';
 import 'monaco-editor/languages/definitions/css/register.js';
 import 'monaco-editor/language/html/monaco.contribution.js';
 import 'monaco-editor/language/css/monaco.contribution.js';
+import 'monaco-editor/languages/definitions/javascript/register.js';
+import { javascriptDefaults, ScriptTarget, ModuleKind } from 'monaco-editor/language/typescript/monaco.contribution.js';
 import 'monaco-editor/editor/contrib/find/browser/findController.js';
 import 'monaco-editor/editor/contrib/format/browser/formatActions.js';
 import 'monaco-editor/editor/contrib/folding/browser/folding.js';
@@ -18,12 +20,14 @@ import { TextDocument } from 'vscode-languageserver-textdocument';
 const assetRoot = new URL('./', document.currentScript.src);
 self.MonacoEnvironment = {
   getWorker(_moduleId, label) {
-    const file = label === 'html' ? 'html.worker.js' : label === 'css' ? 'css.worker.js' : 'editor.worker.js';
+    const file = label === 'html' ? 'html.worker.js' : label === 'css' ? 'css.worker.js' : ['javascript','typescript'].includes(label) ? 'ts.worker.js' : 'editor.worker.js';
     return new Worker(new URL(file, assetRoot));
   }
 };
 
 const editors = new Map();
+javascriptDefaults.setCompilerOptions({target:ScriptTarget.ES2020, module:ModuleKind.ESNext, moduleDetection:3, allowNonTsExtensions:true, allowJs:true, checkJs:false, noEmit:true});
+javascriptDefaults.setDiagnosticsOptions({noSyntaxValidation:false,noSemanticValidation:true});
 const htmlService = getLanguageService();
 const htmlTags = getDefaultHTMLDataProvider().provideTags();
 const voidTags = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
@@ -57,7 +61,7 @@ window.ExamEditor = {
     host.className = 'monaco-host';
     textarea.closest('.code-editor-box').append(host);
     const model = monaco.editor.createModel(textarea.value, language,
-      monaco.Uri.parse(`inmemory://exam/${textarea.id}.${language === 'html' ? 'html' : 'css'}`));
+      monaco.Uri.parse(`inmemory://exam/${textarea.id}.${language === 'html' ? 'html' : language === 'javascript' ? 'js' : 'css'}`));
     // Keep token data current before completion listeners inspect a replaced document.
     // This hook is covered by the full-selection replacement regression test.
     model.onDidChangeContent(() => model.tokenization.forceTokenization(model.getLineCount()));
