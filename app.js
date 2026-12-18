@@ -1,12 +1,18 @@
 (() => {
   "use strict";
 
-  const STORAGE_KEY = "html_css_exam_state_v1";
+  let STORAGE_KEY = "html_css_exam_state_v1";
+  let selectedExamId = 'html-css';
+  const activeExam = () => window.EXAM_REGISTRY[selectedExamId];
+  const isJavaScript = () => activeExam().mode === 'javascript';
+  const examForReport = report => window.EXAM_REGISTRY[report.examId || 'html-css'] || window.EXAM_REGISTRY['html-css'];
+  let reviewReturnState = null;
+  let finishing = false;
+  let finishPromise = null;
   const ARCHIVE_KEY = "html_css_exam_archive_v1";
   const TEACHER_PIN = "1234";
   const TEACHER_PASSWORD = "admin2026";
   const SECRET_SALT = "EXAM_SECRET_2026";
-  const EXAM_DURATION_SECONDS = 60 * 60;
 
   // ==========================
   // 1. Чистый JS SHA-256 (работает офлайн на file://)
@@ -122,6 +128,7 @@
   }
 
   function computeReportSignature(report) {
+    if (report.signatureVersion >= 3) return sha256(JSON.stringify({...report,signature:undefined}) + '|' + SECRET_SALT);
     const payload = [
       String(report.fio || ""),
       String(report.group || ""),
@@ -142,6 +149,7 @@
   function createDefaultState() {
     return {
       status: "idle",
+      examId: selectedExamId,
       fio: "",
       group: "",
       variant: 1,
@@ -150,8 +158,8 @@
       startTime: null,
       endTime: null,
       finishReason: "",
-      totalDuration: EXAM_DURATION_SECONDS,
-      remainingSeconds: EXAM_DURATION_SECONDS,
+      totalDuration: activeExam().duration,
+      remainingSeconds: activeExam().duration,
       tabSwitches: 0,
       securityEvents: [],
       guardDeparture: null,
@@ -182,6 +190,7 @@
   let isReviewMode = false;
 
   function saveState() {
+    if (isReviewMode) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) {
@@ -459,13 +468,14 @@
   // 5. Рендеринг заданий и предпросмотр
   // ==========================
   function renderVariantContent() {
-    const v = EXAM_DATA.variants[state.variant];
+    const v = activeExam().data.variants[state.variant];
 
     document.getElementById("hdr-student-name").textContent = state.fio;
     document.getElementById("hdr-student-group").textContent = state.group;
     document.getElementById("hdr-student-variant").textContent = v.name;
 
     renderQuiz();
+    if (isJavaScript()) { window.JavaScriptExam.render(); return; }
 
     document.getElementById("t2-desc").textContent = v.task2.description;
     document.getElementById("t2-reqs").innerHTML = v.task2.requirements.map((r) => `<li>${escapeHtml(r)}</li>`).join("");
@@ -565,11 +575,12 @@
   }
 
   function renderQuiz() {
-    const quiz = EXAM_DATA.variants[state.variant].quiz;
+    const quiz = isReviewMode && state.signedReport?.quizSnapshot ? state.signedReport.quizSnapshot : activeExam().data.variants[state.variant].quiz;
     const container = document.getElementById("quiz-questions-list");
     container.innerHTML = "";
 
-    state.quizOrder.forEach((entry, displayIndex) => {
+    const quizOrder = state.quizOrder.length ? state.quizOrder : quiz.map((q,i)=>({origIdx:i,optionOrder:q.options.map((_,j)=>j)}));
+    quizOrder.forEach((entry, displayIndex) => {
       const q = quiz[entry.origIdx];
       const card = document.createElement("div");
       card.className = "quiz-card";
@@ -586,12 +597,12 @@
         title.textContent = `${displayIndex + 1}. ${q.question}`;
 
         const badge = document.createElement("span");
-        badge.className = `quiz-review-badge ${isCorrect ? "quiz-review-ok" : "quiz-review-fail"}`;
+        badge.className = `quiz-review-badge ${isCorrect ? "quiz-review-ok" : chosen === undefined ? "quiz-review-unanswered" : "quiz-review-fail"}`;
         badge.textContent = isCorrect
-          ? "✔ Верно (+2 б.)"
+          ? `✔ Верно (+${20/quiz.length} б.)`
           : chosen === undefined
-          ? "✖ Без ответа (0/2 б.)"
-          : "✖ Ошибка (0/2 б.)";
+          ? `Без ответа (0/${20/quiz.length} б.)`
+          : `✖ Неверно (0/${20/quiz.length} б.)`;
 
         head.appendChild(title);
         head.appendChild(badge);
@@ -654,11 +665,11 @@
 
   function updateQuizProgress() {
     const answered = Object.keys(state.quizAnswers).length;
-    document.getElementById("quiz-progress-badge").textContent = `Отвечено: ${answered} / 10`;
+    document.getElementById("quiz-progress-badge").textContent = `Отвечено: ${answered} / ${activeExam().data.variants[state.variant].quiz.length}`;
   }
 
   function buildTaskDocument(taskNum) {
-    const v = EXAM_DATA.variants[state.variant];
+    const v = activeExam().data.variants[state.variant];
     if (taskNum === 2) {
       const html = state.code.task2Html || "";
       if (/<body[\s>]/i.test(html) || /<html[\s>]/i.test(html)) {
@@ -700,6 +711,7 @@
   }
 
   function updatePreview(taskNum) {
+    if (isJavaScript()) return;
     const iframe = document.getElementById(`preview-task${taskNum}`);
     if (!iframe) return;
     writeToIframe(iframe, buildTaskDocument(taskNum));
@@ -750,18 +762,18 @@
   }
 
   function gradeTask1() {
-    const quiz = EXAM_DATA.variants[state.variant].quiz;
+    const quiz = activeExam().data.variants[state.variant].quiz;
     let score = 0;
     quiz.forEach((q, idx) => {
       if (state.quizAnswers[idx] === q.correctIndex) {
-        score += 2;
+        score += 20 / quiz.length;
       }
     });
     return { score, max: 20, checks: [] };
   }
 
   function gradeTask2() {
-    const spec = EXAM_DATA.variants[state.variant].task2.spec;
+    const spec = activeExam().data.variants[state.variant].task2.spec;
     const rawHtml = state.code.task2Html || "";
     const { doc } = renderSandbox(2);
 
@@ -814,7 +826,7 @@
   }
 
   function gradeTask3() {
-    const spec = EXAM_DATA.variants[state.variant].task3.spec;
+    const spec = activeExam().data.variants[state.variant].task3.spec;
     const { doc, win } = renderSandbox(3);
     const card = doc.querySelector(".card");
 
@@ -858,7 +870,7 @@
   }
 
   function gradeTask4() {
-    const spec = EXAM_DATA.variants[state.variant].task4.spec;
+    const spec = activeExam().data.variants[state.variant].task4.spec;
     const { doc, win } = renderSandbox(4);
     const container = doc.querySelector(".container");
 
@@ -921,7 +933,7 @@
   }
 
   function gradeTask5() {
-    const spec = EXAM_DATA.variants[state.variant].task5.spec;
+    const spec = activeExam().data.variants[state.variant].task5.spec;
     const { doc, win } = renderSandbox(5);
 
     const header = doc.querySelector("header");
@@ -1123,6 +1135,11 @@
   }
 
   function runTaskCheck(taskNum) {
+    if (isReviewMode) {
+      const saved = state.results?.tasks?.[`task${taskNum}`];
+      displayTaskCheck(taskNum, saved || {score:state.results?.scores?.[`task${taskNum}`]||0,max:activeExam().points[taskNum-1],checks:[{label:'В старом отчёте критерии не сохранены. Повторная проверка не выполняется.',ok:false,pts:0}]});
+      return;
+    }
     let result;
     if (taskNum === 2) result = gradeTask2();
     else if (taskNum === 3) result = gradeTask3();
@@ -1130,6 +1147,11 @@
     else if (taskNum === 5) result = gradeTask5();
     else return;
 
+    displayTaskCheck(taskNum,result);
+    return result;
+  }
+
+  function displayTaskCheck(taskNum,result) {
     const panel = document.getElementById(`check-result-${taskNum}`);
     panel.classList.remove("hidden");
     panel.innerHTML = `
@@ -1143,7 +1165,7 @@
             (c) => `
           <li class="check-item ${c.ok ? "ok" : "fail"}">
             <span class="check-icon">${c.ok ? "✔" : "✖"}</span>
-            <span>${escapeHtml(c.label)} (${c.ok ? c.pts : 0}/${c.pts} б.)</span>
+            <span>${escapeHtml(c.label)} (${c.ok ? c.pts : 0}/${c.pts} б.)${!c.ok?'<br><small>'+escapeHtml(c.reason || 'Критерий не выполнен: результат не соответствует указанному условию.')+'</small>':''}</span>
           </li>
         `
           )
@@ -1180,7 +1202,7 @@
         state.remainingSeconds = 0;
         updateTimerDisplay();
         saveState();
-        finishExam("Время экзамена (60:00) истекло — работа завершена автоматически.");
+        finishExam(`Время экзамена (${formatTimer(state.totalDuration)}) истекло — работа завершена автоматически.`);
         return;
       }
       updateTimerDisplay();
@@ -1211,8 +1233,15 @@
   function buildSignedReportFromState() {
     const timeSpentSeconds = state.totalDuration - state.remainingSeconds;
     const report = {
-      platformVersion: "3.0",
-      signatureVersion: 2,
+      platformVersion: "4.0",
+      reportFormatVersion: 4,
+      signatureVersion: 3,
+      examId: selectedExamId,
+      examName: activeExam().name,
+      quizAnswers: JSON.parse(JSON.stringify(state.quizAnswers)),
+      quizOrder: JSON.parse(JSON.stringify(state.quizOrder)),
+      quizSnapshot: JSON.parse(JSON.stringify(activeExam().data.variants[state.variant].quiz)),
+      gradingResults: JSON.parse(JSON.stringify(state.results.tasks)),
       fio: state.fio,
       group: state.group,
       variant: state.variant,
@@ -1225,36 +1254,49 @@
       sessionId: state.sessionId,
       tabSwitches: state.tabSwitches,
       securityEvents: JSON.parse(JSON.stringify(state.securityEvents || [])),
-      code: {
-        task2Html: state.code.task2Html || "",
-        task3Css: state.code.task3Css || "",
-        task4Css: state.code.task4Css || "",
-        task5Html: state.code.task5Html || "",
-        task5Css: state.code.task5Css || ""
-      }
+      code: JSON.parse(JSON.stringify(state.code))
     };
     report.signature = computeReportSignature(report);
     return report;
   }
 
   function finishExam(reasonText) {
+    if (state.status !== 'running' || isReviewMode) return Promise.resolve();
+    if (finishing) return finishPromise;
+    finishPromise = finishExamInternal(reasonText);
+    return finishPromise;
+  }
+
+  async function finishExamInternal(reasonText) {
+    finishing = true;
+    state.endTime=state.submissionPending || new Date().toISOString();
+    state.submissionPending=state.endTime;
+    state.finishReason=reasonText || 'Экзамен завершён студентом досрочно.';
+    state.remainingSeconds=Math.max(0,state.totalDuration-Math.floor((Date.parse(state.endTime)-Date.parse(state.startTime))/1000));
+    saveState();
+    document.getElementById('btn-finish-exam').disabled = true;
+    // Freeze input before asynchronous grading; keep the saved state running until committed.
+    document.querySelectorAll('.code-textarea').forEach(ta=>{ta.readOnly=true;window.ExamEditor?.sync(ta.id);});
+    document.querySelectorAll('#quiz-questions-list input').forEach(input=>{input.disabled=true;});
     window.ExamGuard?.finish();
+    window.JavaScriptExam.stopAll();
+    window.ExamRuntime.stopAll();
     stopTimer();
     const t1 = gradeTask1();
-    const t2 = gradeTask2();
-    const t3 = gradeTask3();
-    const t4 = gradeTask4();
-    const t5 = gradeTask5();
+    const t2 = isJavaScript() ? await window.JavaScriptExam.grade(2,state.code.task2Js||'',state.variant) : gradeTask2();
+    const t3 = isJavaScript() ? await window.JavaScriptExam.grade(3,state.code.task3Js||'',state.variant) : gradeTask3();
+    const t4 = isJavaScript() ? await window.JavaScriptExam.grade(4,state.code.task4Js||'',state.variant) : gradeTask4();
+    const t5 = isJavaScript() ? await window.JavaScriptExam.grade(5,state.code.task5Js||'',state.variant) : gradeTask5();
 
     const totalScore = t1.score + t2.score + t3.score + t4.score + t5.score;
     const grade = calculateGrade(totalScore);
 
     state.status = "finished";
-    state.endTime = new Date().toISOString();
-    state.finishReason = reasonText || "Экзамен завершён студентом досрочно.";
+    delete state.submissionPending;
     state.results = {
       totalScore,
       grade,
+      tasks:{task1:t1,task2:t2,task3:t3,task4:t4,task5:t5},
       scores: {
         task1: t1.score,
         task2: t2.score,
@@ -1273,17 +1315,14 @@
     renderResultsScreen();
     switchScreen("results-screen");
     startTamperGuard();
+    finishing=false;
+    document.getElementById('btn-finish-exam').disabled=false;
   }
 
   function getCertificateRowsData(report) {
     const sc = report.scores || {};
-    return [
-      { name: "Задание 1. Теоретический тест", max: 20, val: Number(sc.task1 ?? 0) },
-      { name: "Задание 2. HTML-структура", max: 15, val: Number(sc.task2 ?? 0) },
-      { name: "Задание 3. Оформление карточки", max: 15, val: Number(sc.task3 ?? 0) },
-      { name: "Задание 4. Flexbox", max: 20, val: Number(sc.task4 ?? 0) },
-      { name: "Задание 5. Вёрстка по макету", max: 30, val: Number(sc.task5 ?? 0) }
-    ];
+    const exam=examForReport(report);
+    return exam.points.map((max,i)=>({name:`Задание ${i+1}. ${exam.titles[i]}`,max,val:Number(sc[`task${i+1}`]??0)}));
   }
 
   function renderResultsScreen() {
@@ -1306,6 +1345,9 @@
 
       document.getElementById("res-finish-reason").textContent = state.finishReason;
       document.getElementById("res-fio").textContent = report.fio;
+      document.getElementById('res-exam-name').textContent=report.examName || examForReport(report).name;
+      document.getElementById('res-start-time').textContent=formatFinishDateTime(report.startTime) || 'Не сохранено в старом отчёте';
+      document.getElementById('res-end-time').textContent=formatFinishDateTime(report.endTime);
       document.getElementById("res-group").textContent = report.group;
       document.getElementById("res-variant").textContent = `Вариант ${report.variant}`;
       document.getElementById("res-time-spent").textContent = formatDurationVerbose(report.timeSpentSeconds);
@@ -1454,10 +1496,12 @@
     document.getElementById("btn-reset-exam").classList.toggle("hidden", active);
     document.getElementById("btn-finish-exam").classList.toggle("hidden", active);
     document.querySelectorAll(".code-textarea").forEach((ta) => {
-      ta.readOnly = active;
+      ta.readOnly = active || ta.dataset.locked === 'true';
       window.ExamEditor?.sync(ta.id);
     });
     document.querySelectorAll(".editor-format").forEach((button) => { button.disabled = active; });
+    document.querySelectorAll('[data-check]').forEach(button=>{button.hidden=active;});
+    document.getElementById('review-data-notice').hidden=!(active&&!state.signedReport?.gradingResults);
   }
 
   function enterTeacherReviewMode() {
@@ -1467,13 +1511,19 @@
     setExamReviewUiState(true);
     renderVariantContent();
     updateTimerDisplay();
-    [2, 3, 4, 5].forEach((n) => runTaskCheck(n));
+    if(!isJavaScript())[2, 3, 4, 5].forEach((n) => runTaskCheck(n));
     activateTaskTab(1);
     switchScreen("exam-screen");
     showToast("Открыт режим просмотра ответов (только чтение).");
   }
 
   function exitTeacherReviewMode() {
+    window.JavaScriptExam.stopAll();
+    if(reviewReturnState) {
+      const previous=reviewReturnState;reviewReturnState=null;isReviewMode=false;
+      selectedExamId=previous.examId;STORAGE_KEY=previous.storageKey;state=previous.state;
+      setExamReviewUiState(false);configureExamUi();switchScreen('teacher-screen');return;
+    }
     isReviewMode = false;
     setExamReviewUiState(false);
     renderResultsScreen();
@@ -1494,6 +1544,7 @@
         tamperAlertTriggered = false;
         localStorage.removeItem(STORAGE_KEY);
         state = createDefaultState();
+        isReviewMode=false;setExamReviewUiState(false);window.JavaScriptExam.stopAll();
         document.getElementById("student-fio").value = "";
         document.getElementById("student-group").value = "";
         document.getElementById("assigned-variant-label").textContent = "Вариант 1";
@@ -1555,6 +1606,9 @@
   }
 
   function createTeacherEntry(data, sourceLabel, filename) {
+    if(data.examId && !window.EXAM_REGISTRY[data.examId])throw new Error('Неизвестный экзамен');
+    if(data.securityEvents&&!Array.isArray(data.securityEvents))throw new Error('Некорректный журнал');
+    if(data.quizOrder&&!Array.isArray(data.quizOrder))throw new Error('Некорректные ответы');
     const expectedSig = computeReportSignature(data);
     const signatureValid = Boolean(data.signature && data.signature === expectedSig);
     return {
@@ -1562,10 +1616,20 @@
       filename: filename || "",
       data,
       signatureValid,
-      normCode: normalizeCodeForPlagiarism(data.code || {}, data.variant),
+      normCode: examForReport(data).mode==='javascript'?normalizeJavaScriptCode(data):normalizeCodeForPlagiarism(data.code || {}, data.variant),
       plagiarismWarnings: [],
       duplicateSession: false
     };
+  }
+
+  function normalizeJavaScriptCode(report) {
+    const bank=examForReport(report).data.variants[report.variant];
+    const strip=text=>String(text||'').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,'').replace(/\s+/g,'');
+    return [2,3,4,5].map(n=>{
+      const source=String(report.code?.[`task${n}Js`]||''),starter=bank?.[`task${n}`].starterJs||'';
+      if(strip(source)===strip(starter))return '';
+      const prefix=starter.split('//')[0];return strip(prefix&&source.startsWith(prefix)?source.slice(prefix.length):source);
+    }).join('');
   }
 
   function loadLocalArchiveIntoTeacher(silent = false) {
@@ -1625,7 +1689,7 @@
       for (let j = i + 1; j < teacherReports.length; j++) {
         const a = teacherReports[i];
         const b = teacherReports[j];
-        if (a.data.variant !== b.data.variant) continue;
+        if (a.data.variant !== b.data.variant || (a.data.examId||'html-css')!==(b.data.examId||'html-css')) continue;
         if (a.normCode.length < 40 || b.normCode.length < 40) continue;
 
         const sim = diceSimilarity(a.normCode, b.normCode);
@@ -1638,15 +1702,9 @@
     }
   }
 
-  function formatSolvedTasksSummary(scores) {
+  function formatSolvedTasksSummary(scores,examId='html-css') {
     const sc = scores || {};
-    const maxMap = [
-      ["1", Number(sc.task1 ?? 0), 20],
-      ["2", Number(sc.task2 ?? 0), 15],
-      ["3", Number(sc.task3 ?? 0), 15],
-      ["4", Number(sc.task4 ?? 0), 20],
-      ["5", Number(sc.task5 ?? 0), 30]
-    ];
+    const maxMap=window.EXAM_REGISTRY[examId].points.map((max,i)=>[String(i+1),Number(sc[`task${i+1}`]??0),max]);
     const solvedFully = maxMap.filter(([, v, m]) => v === m).length;
     const detail = maxMap.map(([n, v, m]) => `${n}:${v}/${m}`).join(" ");
     return { solvedFully, detail };
@@ -1679,12 +1737,14 @@
     stats.classList.remove("hidden");
     exportBtn.disabled = false;
 
-    tbody.innerHTML = teacherReports
+    const filtered=filteredTeacherReports();
+    exportBtn.disabled=filtered.length===0;
+    tbody.innerHTML = filtered
       .map((item, idx) => {
         const d = item.data;
-        const tasksInfo = formatSolvedTasksSummary(d.scores);
+        const tasksInfo = formatSolvedTasksSummary(d.scores,d.examId||'html-css');
         const sigHtml = item.signatureValid
-          ? '<span class="status-badge status-valid">Подлинник</span>'
+          ? '<span class="status-badge status-valid">Контрольная сумма совпадает</span>'
           : '<span class="status-badge status-tampered">ОШИБКА: подпись не совпадает!</span>';
 
         const alerts = [];
@@ -1702,6 +1762,7 @@
               <strong>${escapeHtml(d.fio)}</strong><br>
               <span class="source-tag">${escapeHtml(item.source)}</span>
             </td>
+            <td>${escapeHtml(d.examName||examForReport(d).name)}<br><button class="btn btn-outline btn-sm" type="button" data-teacher-review="${teacherReports.indexOf(item)}">Ответы и код</button></td>
             <td>${escapeHtml(d.group)}</td>
             <td>В${escapeHtml(d.variant)}</td>
             <td>
@@ -1709,9 +1770,9 @@
               <div class="mono-sm" style="color:#526277;">${tasksInfo.detail}</div>
             </td>
             <td style="white-space:nowrap;">${formatDurationVerbose(d.timeSpentSeconds ?? 0)}</td>
-            <td><strong>${d.totalScore}</strong></td>
+            <td><strong>${Number(d.totalScore)||0}</strong></td>
             <td>${escapeHtml(d.grade || calculateGrade(d.totalScore))}</td>
-            <td>${d.tabSwitches ?? 0}<details class="teacher-security-log"><summary>Журнал: ${(d.securityEvents || []).length}</summary><ol>${(d.securityEvents || []).map(event => `<li>${escapeHtml(formatFinishDateTime(event.time))} — ${escapeHtml(event.label || event.type)}${event.durationSeconds != null ? ` (${Number(event.durationSeconds)} сек.)` : ''}</li>`).join('')}</ol></details></td>
+            <td>${Number(d.tabSwitches)||0}<details class="teacher-security-log"><summary>Журнал: ${(d.securityEvents || []).length}</summary><ol>${(d.securityEvents || []).map(event => `<li>${escapeHtml(formatFinishDateTime(event.time))} — ${escapeHtml(event.label || event.type)}${event.durationSeconds != null ? ` (${Number(event.durationSeconds)} сек.)` : ''}</li>`).join('')}</ol></details></td>
             <td>
               <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start;">
                 ${sigHtml}
@@ -1723,6 +1784,21 @@
         `;
       })
       .join("");
+  }
+
+  function filteredTeacherReports() {
+    const exam=document.getElementById('teacher-exam-filter').value;
+    const group=document.getElementById('teacher-group-filter').value.trim().toLowerCase();
+    const name=document.getElementById('teacher-search').value.trim().toLowerCase();
+    return teacherReports.filter(({data})=>(!exam||(data.examId||'html-css')===exam)&&String(data.group||'').toLowerCase().includes(group)&&String(data.fio||'').toLowerCase().includes(name));
+  }
+
+  function reviewTeacherReport(index) {
+    const report=teacherReports[index]?.data;if(!report)return;
+    reviewReturnState={state,examId:selectedExamId,storageKey:STORAGE_KEY};
+    selectedExamId=report.examId||'html-css';
+    state={...createDefaultState(),status:'finished',examId:selectedExamId,fio:report.fio,group:report.group,variant:report.variant||1,code:JSON.parse(JSON.stringify(report.code||{})),quizAnswers:JSON.parse(JSON.stringify(report.quizAnswers||{})),quizOrder:report.quizOrder||activeExam().data.variants[report.variant||1].quiz.map((q,i)=>({origIdx:i,optionOrder:q.options.map((_,j)=>j)})),results:{scores:report.scores,totalScore:report.totalScore,grade:report.grade,tasks:report.gradingResults},signedReport:report};
+    configureExamUi();enterTeacherReviewMode();
   }
 
   function handleTeacherFiles(fileList) {
@@ -1773,6 +1849,7 @@
 
     const headers = [
       "№",
+      "Экзамен",
       "ФИО",
       "Группа",
       "Вариант",
@@ -1794,17 +1871,18 @@
 
     const lines = [headers.map(csvCell).join(";")];
 
-    teacherReports.forEach((item, idx) => {
+    filteredTeacherReports().forEach((item, idx) => {
       const d = item.data;
       const sc = d.scores || {};
-      const tasksInfo = formatSolvedTasksSummary(sc);
-      const sigStatus = item.signatureValid ? "Подлинник" : "ОШИБКА: подпись не совпадает!";
+      const tasksInfo = formatSolvedTasksSummary(sc,d.examId||'html-css');
+      const sigStatus = item.signatureValid ? "Контрольная сумма совпадает" : "ОШИБКА: контрольная сумма не совпадает!";
       const plagFlags = [];
       if (item.duplicateSession) plagFlags.push("Дубликат Session ID");
       item.plagiarismWarnings.forEach((w) => plagFlags.push(w));
 
       const row = [
         idx + 1,
+        d.examName||examForReport(d).name,
         d.fio,
         d.group,
         d.variant,
@@ -1827,7 +1905,7 @@
     });
 
     const csvContent = "\uFEFF" + lines.join("\r\n");
-    triggerDownload("Ведомость_HTML_CSS.csv", csvContent, "text/csv;charset=utf-8");
+    triggerDownload("Ведомость_DevExam.csv", csvContent, "text/csv;charset=utf-8");
   }
 
   // ==========================
@@ -1843,16 +1921,18 @@
       b.classList.toggle("active", Number(b.dataset.task) === taskNum);
     });
     document.querySelectorAll(".task-view").forEach((v) => v.classList.remove("active"));
-    document.getElementById(`view-task${taskNum}`).classList.add("active");
+    document.getElementById(`${isJavaScript()&&taskNum>=2?'js-view-task':'view-task'}${taskNum}`).classList.add("active");
     window.ExamEditor?.layout();
 
     if (taskNum >= 2 && taskNum <= 5) {
+      if(isJavaScript()&&isReviewMode)window.JavaScriptExam.run(taskNum);
       updatePreview(taskNum);
       document.querySelectorAll(`#view-task${taskNum} .code-textarea`).forEach(updateLineNumbers);
     }
   }
 
   function startExamSession() {
+    if(state.status!=='idle'||finishing) return;
     const fio = document.getElementById("student-fio").value.trim();
     const group = document.getElementById("student-group").value.trim();
     if (!fio || !group) {
@@ -1860,7 +1940,7 @@
       return;
     }
 
-    const v = EXAM_DATA.variants[state.variant];
+    const v = activeExam().data.variants[state.variant];
     const shuffledQuestions = shuffleArray(v.quiz.map((_, idx) => idx));
     const quizOrder = shuffledQuestions.map((origIdx) => ({
       origIdx,
@@ -1873,7 +1953,8 @@
     state.sessionId = generateSessionId();
     state.startTime = new Date().toISOString();
     state.endTime = null;
-    state.remainingSeconds = EXAM_DURATION_SECONDS;
+    state.totalDuration=activeExam().duration;
+    state.remainingSeconds = activeExam().duration;
     state.tabSwitches = 0;
     state.securityEvents = [];
     state.guardDeparture = null;
@@ -1887,8 +1968,11 @@
       task5Html: v.task5.starterHtml,
       task5Css: v.task5.starterCss
     };
+    if(isJavaScript())state.code=Object.fromEntries([2,3,4,5].map(n=>[`task${n}Js`,v[`task${n}`].starterJs]));
     state.results = null;
     state.signedReport = null;
+    setExamReviewUiState(false);
+    localStorage.setItem('devexam_active_exam_v2',selectedExamId);
 
     saveState();
     renderVariantContent();
@@ -1898,9 +1982,54 @@
     window.ExamGuard?.start();
   }
 
+  function configureExamUi() {
+    const exam=activeExam();
+    document.getElementById('registration-title').textContent=`Экзамен: ${exam.name}`;
+    document.getElementById('registration-subtitle').textContent=exam.subtitle;
+    document.getElementById('registration-duration').textContent=`${exam.duration/60} мин`;
+    document.getElementById('registration-rules-time').textContent=`${exam.duration/60}:00`;
+    const testHeader=document.querySelector('#view-task1 .task-banner p');
+    testHeader.textContent=`${exam.data.variants[state.variant].quiz.length} вопросов. Максимум за тест — 20 баллов.`;
+    document.querySelectorAll('.tab-btn').forEach(button=>{
+      const n=Number(button.dataset.task);button.innerHTML=`<span class="tab-num">${n}</span> ${escapeHtml(exam.titles[n-1])} <span class="tab-pts">${exam.points[n-1]}б</span>`;
+    });
+  }
+
+  function selectExam(id) {
+    if(!window.EXAM_REGISTRY[id]||state.status==='running'||finishing)return;
+    stopTamperGuard();window.JavaScriptExam.stopAll();
+    selectedExamId=id;STORAGE_KEY=id==='html-css'?'html_css_exam_state_v1':`devexam_state_v2_${id}`;
+    localStorage.setItem('devexam_active_exam_v2',id);
+    state=loadState()||createDefaultState();state.examId=id;
+    document.getElementById('student-fio').value=state.fio||'';document.getElementById('student-group').value=state.group||'';
+    document.getElementById('assigned-variant-label').textContent=`Вариант ${state.variant}`;
+    configureExamUi();
+    if(state.status==='finished'&&state.signedReport){renderResultsScreen();switchScreen('results-screen');startTamperGuard();}
+    else switchScreen('start-screen');
+  }
+
+  function showExamSelection() {
+    if(state.status==='running'||finishing)return;
+    stopTamperGuard();window.JavaScriptExam.stopAll();switchScreen('selection-screen');
+  }
+
   function init() {
-    window.ExamGuard?.init({ state: () => state, active: () => state.status === 'running' && !isReviewMode, save: saveState });
+    window.ExamGuard?.init({ state: () => state, active: () => state.status === 'running' && !isReviewMode && !finishing, save: saveState });
     setupCodeEditors();
+    window.JavaScriptExam.init({state:()=>state,review:()=>isReviewMode,save:saveState});
+    for(const exam of Object.values(window.EXAM_REGISTRY)) {
+      if(!document.querySelector(`[data-exam="${exam.id}"]`)) {
+        const card=document.createElement('button');card.type='button';card.className='exam-card';card.dataset.exam=exam.id;
+        card.innerHTML=`<strong>${escapeHtml(exam.name)}</strong><span>${escapeHtml(exam.subtitle)}</span><span>${exam.duration/60} минут · ${exam.max} баллов</span><b>Выбрать экзамен →</b>`;
+        document.querySelector('.exam-cards').append(card);
+      }
+      if(![...document.getElementById('teacher-exam-filter').options].some(o=>o.value===exam.id)) {
+        const option=document.createElement('option');option.value=exam.id;option.textContent=exam.name;document.getElementById('teacher-exam-filter').append(option);
+      }
+    }
+    document.querySelectorAll('[data-exam]').forEach(button=>button.addEventListener('click',()=>selectExam(button.dataset.exam)));
+    document.querySelectorAll('[data-exam-selection]').forEach(button=>button.addEventListener('click',showExamSelection));
+    document.getElementById('btn-open-teacher-selection').addEventListener('click',()=>document.getElementById('btn-open-teacher').click());
 
     const fioInput = document.getElementById("student-fio");
     const variantLabel = document.getElementById("assigned-variant-label");
@@ -1982,14 +2111,14 @@
         expectedCode: TEACHER_PASSWORD,
         placeholder: "Пароль",
         onSuccess: () => {
-          switchScreen("teacher-screen");
+          stopTamperGuard();switchScreen("teacher-screen");
           loadLocalArchiveIntoTeacher(true);
         }
       });
     });
 
     document.getElementById("btn-teacher-back").addEventListener("click", () => {
-      switchScreen("start-screen");
+      showExamSelection();
     });
 
     document.getElementById("btn-teacher-load-local").addEventListener("click", () => {
@@ -2024,15 +2153,28 @@
       handleTeacherFiles(e.dataTransfer.files);
     });
 
+    for(const filter of ['teacher-exam-filter','teacher-group-filter','teacher-search'])document.getElementById(filter).addEventListener('input',renderTeacherTable);
+    document.getElementById('teacher-table-body').addEventListener('click',event=>{const button=event.target.closest('[data-teacher-review]');if(button)reviewTeacherReport(Number(button.dataset.teacherReview));});
+    // Keep the original HTML/CSS key and archive as a lossless legacy migration.
+    let restoredId=localStorage.getItem('devexam_active_exam_v2');
+    for(const id of Object.keys(window.EXAM_REGISTRY)) {
+      const key=id==='html-css'?'html_css_exam_state_v1':`devexam_state_v2_${id}`;
+      try {if(JSON.parse(localStorage.getItem(key))?.status==='running')restoredId=id;}catch{}
+    }
+    if(!restoredId&&localStorage.getItem('html_css_exam_state_v1'))restoredId='html-css';
+    selectedExamId=window.EXAM_REGISTRY[restoredId]?restoredId:'html-css';
+    STORAGE_KEY=selectedExamId==='html-css'?'html_css_exam_state_v1':`devexam_state_v2_${selectedExamId}`;
     // Восстановление состояния после F5 (экзамен или заблокированный экран результатов)
     const saved = loadState();
+    if(saved)state=saved;
+    state.examId=selectedExamId;configureExamUi();
     if (saved && saved.status === "running") {
       state = saved;
       renderVariantContent();
       activateTaskTab(state.activeTask || 1);
       switchScreen("exam-screen");
-      startTimer();
-      window.ExamGuard?.restore();
+      if(state.submissionPending)finishExam(state.finishReason);
+      else {startTimer();window.ExamGuard?.restore();}
     } else if (saved && saved.status === "finished" && saved.results) {
       state = saved;
       if (!state.signedReport) {
@@ -2056,7 +2198,7 @@
       switchScreen("results-screen");
       startTamperGuard();
     } else {
-      switchScreen("start-screen");
+      switchScreen("selection-screen");
     }
   }
 

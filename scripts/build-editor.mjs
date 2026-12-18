@@ -8,12 +8,14 @@ await build({
     editor: 'editor-entry.js',
     'editor.worker': 'node_modules/monaco-editor/esm/vs/editor/editor.worker.js',
     'html.worker': 'node_modules/monaco-editor/esm/vs/language/html/html.worker.js',
-    'css.worker': 'node_modules/monaco-editor/esm/vs/language/css/css.worker.js'
+    'css.worker': 'node_modules/monaco-editor/esm/vs/language/css/css.worker.js',
+    'ts.worker': 'node_modules/monaco-editor/esm/vs/language/typescript/ts.worker.js'
   },
   outdir, bundle: true, format: 'iife', minify: true,
   loader: { '.ttf': 'file' }, assetNames: '[name]-[hash]',
   legalComments: 'linked', target: ['chrome109', 'firefox115', 'edge109']
 });
+await build({entryPoints:['runtime-entry.js'],outfile:'assets/runtime/runtime.js',bundle:true,format:'iife',minify:true,legalComments:'linked',target:['chrome109','firefox115','edge109']});
 await copyFile('node_modules/monaco-editor/LICENSE', `${outdir}/MONACO-LICENSE.txt`);
 await copyFile('node_modules/monaco-editor/ThirdPartyNotices.txt', `${outdir}/ThirdPartyNotices.txt`);
 await mkdir(`${outdir}/licenses`, { recursive: true });

@@ -90,6 +90,11 @@
       contextNoticeTimer = setTimeout(() => { notice.hidden = true; }, 5000);
     }, true);
   }
+  function contextReminder() {
+    if (!active() || !document.getElementById('exam-guard-alert').hidden) return;
+    const notice=document.getElementById('context-menu-notice');notice.hidden=false;
+    clearTimeout(contextNoticeTimer);contextNoticeTimer=setTimeout(()=>{notice.hidden=true;},5000);
+  }
   async function enterFullscreen() {
     if (!active()) return;
     try {
@@ -106,6 +111,7 @@
     }
   }
   window.ExamGuard = {
+    notify(type) { if(type==='context_menu')contextReminder();else if(type==='devtools_shortcut')warn(type); },
     init(options) {
       context = options;
       bindDocument(document);
@@ -152,6 +158,11 @@
       warn('page_reloaded');
     },
     finish() {
+      if(departure) {
+        departure.endedAt=context.state().endTime||new Date().toISOString();
+        departure.durationSeconds=Math.max(0,Math.round((Date.parse(departure.endedAt)-Date.parse(departure.time))/1000));
+        departure=null;context.state().guardDeparture=null;context.save();
+      }
       clearTimeout(contextNoticeTimer);
       document.getElementById('context-menu-notice').hidden = true;
       returned();

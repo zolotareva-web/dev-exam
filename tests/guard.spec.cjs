@@ -2,6 +2,7 @@ const { test, expect } = require('@playwright/test');
 const stored = page => page.evaluate(() => JSON.parse(localStorage.getItem('html_css_exam_state_v1')));
 async function start(page) {
   await page.goto('/');
+  await page.locator('[data-exam="html-css"]').click();
   await page.locator('#student-fio').fill('Контроль Тест');
   await page.locator('#student-group').fill('ТЕСТ');
   await page.locator('#btn-start-exam').click();

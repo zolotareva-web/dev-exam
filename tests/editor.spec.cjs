@@ -2,10 +2,11 @@ const { test, expect } = require('@playwright/test');
 
 async function start(page) {
   await page.goto('/');
+  await page.locator('[data-exam="html-css"]').click();
   await page.locator('#student-fio').fill('Тестовый Студент');
   await page.locator('#student-group').fill('ТЕСТ');
   await page.locator('#btn-start-exam').click();
-  await expect(page.locator('.monaco-host')).toHaveCount(5);
+  await expect(page.locator('#view-task2 .monaco-host')).toHaveCount(1);
 }
 async function task(page, number) {
   await page.locator(`.tab-btn[data-task="${number}"]`).click();
@@ -108,9 +109,7 @@ test('HTML/CSS file tabs combine in preview; grading and read-only review still 
   await page.locator('#btn-finish-exam').click();
   await page.locator('#confirm-modal-ok').click();
   await expect(page.locator('#results-screen')).toHaveClass(/active/);
-  await page.getByRole('button', { name: /Просмотр работы/ }).click();
-  await page.locator('#auth-modal-input').fill('1234');
-  await page.locator('#auth-modal-confirm').click();
+  await page.locator('#btn-review-from-results').click();
   await task(page, 5);
   await page.locator('[data-editor-tab="html"]').click();
   const original = await page.locator('#code-task5-html').inputValue();
