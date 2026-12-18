@@ -1461,23 +1461,16 @@
   }
 
   function enterTeacherReviewMode() {
-    openAuthModal({
-      title: "Просмотр работы ученика",
-      desc: "Для перехода к ответам и коду ученика (в режиме только чтения) введите пин-код преподавателя:",
-      expectedCode: TEACHER_PIN,
-      placeholder: "Пин-код",
-      onSuccess: () => {
-        stopTamperGuard();
-        isReviewMode = true;
-        setExamReviewUiState(true);
-        renderVariantContent();
-        updateTimerDisplay();
-        [2, 3, 4, 5].forEach((n) => runTaskCheck(n));
-        activateTaskTab(1);
-        switchScreen("exam-screen");
-        showToast("Открыт режим просмотра работы (только чтение).");
-      }
-    });
+    if (state.status !== "finished") return;
+    stopTamperGuard();
+    isReviewMode = true;
+    setExamReviewUiState(true);
+    renderVariantContent();
+    updateTimerDisplay();
+    [2, 3, 4, 5].forEach((n) => runTaskCheck(n));
+    activateTaskTab(1);
+    switchScreen("exam-screen");
+    showToast("Открыт режим просмотра ответов (только чтение).");
   }
 
   function exitTeacherReviewMode() {
