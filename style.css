@@ -720,6 +720,10 @@ html, body {
 .console-error { color: #fda4af; }.console-warn { color: #fde68a; }.quiz-review-unanswered { background: #e5e7eb; color: #4b5563; }
 #js-check-host { position: fixed; left: -10000px; top: 0; width: 1000px; height: 800px; visibility: hidden; }
 .js-rubric { margin-top: 16px; }.js-rubric summary { cursor: pointer; font-weight: bold; }
+.js-description p { margin: 0 0 14px; line-height: 1.65; }
+.js-description p:last-child { margin-bottom: 0; }
+.js-description { margin-bottom: 16px; }
+.js-template-note { padding: 8px 12px; color: var(--text-muted); background: #f8fafc; font-size: 12px; border-bottom: 1px solid var(--border-color); }
 .exam-security-alert::after { content: ''; position: fixed; inset: 0; border: 6px solid #dc2626; pointer-events: none; z-index: 9998; }
 .exam-guard-alert { position: fixed; z-index: 10000; right: 24px; bottom: 24px; width: min(520px, calc(100vw - 48px)); padding: 22px; background: #fff1f2; color: #881337; border: 2px solid #dc2626; border-radius: 12px; box-shadow: 0 12px 40px #7f1d1d40; }
 .exam-guard-alert[hidden] { display: none; }
@@ -739,7 +743,7 @@ html, body {
   height: 410px;
 }
 
-.line-numbers {
+.code-editor-box > .line-numbers {
   width: 44px;
   flex-shrink: 0;
   padding: 12px 6px;

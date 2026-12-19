@@ -6,6 +6,12 @@
   const activeExam = () => window.EXAM_REGISTRY[selectedExamId];
   const isJavaScript = () => activeExam().mode === 'javascript';
   const examForReport = report => window.EXAM_REGISTRY[report.examId || 'html-css'] || window.EXAM_REGISTRY['html-css'];
+  const legacyPoints={'html-css':[20,15,15,20,30],javascript:[20,10,15,15,40]};
+  function reportTaskPoints(report) {
+    if(Array.isArray(report.taskMaxScores)&&report.taskMaxScores.length===5&&report.taskMaxScores.every(n=>Number.isFinite(n)&&n>0))return report.taskMaxScores;
+    return (legacyPoints[report.examId||'html-css']||legacyPoints['html-css']).map((max,i)=>Number(report.gradingResults?.[`task${i+1}`]?.max)||max);
+  }
+  const taskMax = n => isReviewMode&&state.signedReport?reportTaskPoints(state.signedReport)[n-1]:activeExam().points[n-1];
   let reviewReturnState = null;
   let finishing = false;
   let finishPromise = null;
@@ -479,19 +485,20 @@
 
     document.getElementById("t2-desc").textContent = v.task2.description;
     document.getElementById("t2-reqs").innerHTML = v.task2.requirements.map((r) => `<li>${escapeHtml(r)}</li>`).join("");
+    document.querySelector('#view-task2 .pts-tag').textContent=`${taskMax(2)} баллов`;
 
-    document.getElementById("t3-title").innerHTML = `${escapeHtml(v.task3.title)} <span class="pts-tag">15 баллов</span>`;
+    document.getElementById("t3-title").innerHTML = `${escapeHtml(v.task3.title)} <span class="pts-tag">${taskMax(3)} баллов</span>`;
     document.getElementById("t3-desc").textContent = v.task3.description;
     document.getElementById("t3-reqs").innerHTML = v.task3.requirements.map((r) => `<li>${escapeHtml(r)}</li>`).join("");
     document.getElementById("t3-readonly-html").textContent = v.task3.readonlyHtml;
 
-    document.getElementById("t4-title").innerHTML = `${escapeHtml(v.task4.title)} <span class="pts-tag">20 баллов</span>`;
+    document.getElementById("t4-title").innerHTML = `${escapeHtml(v.task4.title)} <span class="pts-tag">${taskMax(4)} баллов</span>`;
     document.getElementById("t4-desc").textContent = v.task4.description;
     document.getElementById("t4-reqs").innerHTML = v.task4.requirements.map((r) => `<li>${escapeHtml(r)}</li>`).join("");
     document.getElementById("t4-readonly-html").textContent = v.task4.readonlyHtml;
     renderTask4Mockup(v.task4.spec);
 
-    document.getElementById("t5-title").innerHTML = `${escapeHtml(v.task5.title)} <span class="pts-tag">30 баллов</span>`;
+    document.getElementById("t5-title").innerHTML = `${escapeHtml(v.task5.title)} <span class="pts-tag">${taskMax(5)} баллов</span>`;
     document.getElementById("t5-desc").textContent = v.task5.description;
     document.getElementById("t5-reqs").innerHTML = v.task5.requirements.map((r) => `<li>${escapeHtml(r)}</li>`).join("");
     renderTask5Mockup(v.task5.spec);
@@ -1137,7 +1144,7 @@
   function runTaskCheck(taskNum) {
     if (isReviewMode) {
       const saved = state.results?.tasks?.[`task${taskNum}`];
-      displayTaskCheck(taskNum, saved || {score:state.results?.scores?.[`task${taskNum}`]||0,max:activeExam().points[taskNum-1],checks:[{label:'В старом отчёте критерии не сохранены. Повторная проверка не выполняется.',ok:false,pts:0}]});
+      displayTaskCheck(taskNum, saved || {score:state.results?.scores?.[`task${taskNum}`]||0,max:taskMax(taskNum),checks:[{label:'В старом отчёте критерии не сохранены. Повторная проверка не выполняется.',ok:false,pts:0}]});
       return;
     }
     let result;
@@ -1147,8 +1154,16 @@
     else if (taskNum === 5) result = gradeTask5();
     else return;
 
+    result=balanceHtmlCheck(result,taskNum);
     displayTaskCheck(taskNum,result);
     return result;
+  }
+
+  function balanceHtmlCheck(result,taskNum) {
+    // Keep the original HTML/CSS predicates; only rebalance criterion weights.
+    const weights={2:[1,4,3,3,2,4,3],3:[3,3,3,3,3,2,3],4:[2,2,3,3,4,2,2,2],5:[2,2,2,2,1,2,2,2,2,1,2]}[taskNum];
+    const checks=result.checks.map((check,i)=>({...check,pts:result.checks.length===weights.length?weights[i]:i===0?20:0}));
+    return {max:20,score:checks.reduce((total,c)=>total+(c.ok?c.pts:0),0),checks};
   }
 
   function displayTaskCheck(taskNum,result) {
@@ -1234,7 +1249,8 @@
     const timeSpentSeconds = state.totalDuration - state.remainingSeconds;
     const report = {
       platformVersion: "4.0",
-      reportFormatVersion: 4,
+      reportFormatVersion: 5,
+      taskMaxScores: [...activeExam().points],
       signatureVersion: 3,
       examId: selectedExamId,
       examName: activeExam().name,
@@ -1283,10 +1299,10 @@
     window.ExamRuntime.stopAll();
     stopTimer();
     const t1 = gradeTask1();
-    const t2 = isJavaScript() ? await window.JavaScriptExam.grade(2,state.code.task2Js||'',state.variant) : gradeTask2();
-    const t3 = isJavaScript() ? await window.JavaScriptExam.grade(3,state.code.task3Js||'',state.variant) : gradeTask3();
-    const t4 = isJavaScript() ? await window.JavaScriptExam.grade(4,state.code.task4Js||'',state.variant) : gradeTask4();
-    const t5 = isJavaScript() ? await window.JavaScriptExam.grade(5,state.code.task5Js||'',state.variant) : gradeTask5();
+    const t2 = isJavaScript() ? await window.JavaScriptExam.grade(2,state.code.task2Js||'',state.variant) : balanceHtmlCheck(gradeTask2(),2);
+    const t3 = isJavaScript() ? await window.JavaScriptExam.grade(3,state.code.task3Js||'',state.variant) : balanceHtmlCheck(gradeTask3(),3);
+    const t4 = isJavaScript() ? await window.JavaScriptExam.grade(4,state.code.task4Js||'',state.variant) : balanceHtmlCheck(gradeTask4(),4);
+    const t5 = isJavaScript() ? await window.JavaScriptExam.grade(5,state.code.task5Js||'',state.variant) : balanceHtmlCheck(gradeTask5(),5);
 
     const totalScore = t1.score + t2.score + t3.score + t4.score + t5.score;
     const grade = calculateGrade(totalScore);
@@ -1322,7 +1338,7 @@
   function getCertificateRowsData(report) {
     const sc = report.scores || {};
     const exam=examForReport(report);
-    return exam.points.map((max,i)=>({name:`Задание ${i+1}. ${exam.titles[i]}`,max,val:Number(sc[`task${i+1}`]??0)}));
+    return reportTaskPoints(report).map((max,i)=>({name:`Задание ${i+1}. ${exam.titles[i]}`,max,val:Number(sc[`task${i+1}`]??0)}));
   }
 
   function renderResultsScreen() {
@@ -1508,6 +1524,7 @@
     if (state.status !== "finished") return;
     stopTamperGuard();
     isReviewMode = true;
+    configureExamUi();
     setExamReviewUiState(true);
     renderVariantContent();
     updateTimerDisplay();
@@ -1702,9 +1719,9 @@
     }
   }
 
-  function formatSolvedTasksSummary(scores,examId='html-css') {
+  function formatSolvedTasksSummary(scores,examId='html-css',report={examId}) {
     const sc = scores || {};
-    const maxMap=window.EXAM_REGISTRY[examId].points.map((max,i)=>[String(i+1),Number(sc[`task${i+1}`]??0),max]);
+    const maxMap=reportTaskPoints(report).map((max,i)=>[String(i+1),Number(sc[`task${i+1}`]??0),max]);
     const solvedFully = maxMap.filter(([, v, m]) => v === m).length;
     const detail = maxMap.map(([n, v, m]) => `${n}:${v}/${m}`).join(" ");
     return { solvedFully, detail };
@@ -1742,7 +1759,7 @@
     tbody.innerHTML = filtered
       .map((item, idx) => {
         const d = item.data;
-        const tasksInfo = formatSolvedTasksSummary(d.scores,d.examId||'html-css');
+        const tasksInfo = formatSolvedTasksSummary(d.scores,d.examId||'html-css',d);
         const sigHtml = item.signatureValid
           ? '<span class="status-badge status-valid">Контрольная сумма совпадает</span>'
           : '<span class="status-badge status-tampered">ОШИБКА: подпись не совпадает!</span>';
@@ -1853,12 +1870,13 @@
       "ФИО",
       "Группа",
       "Вариант",
+      "Максимумы заданий",
       "Решённые задачи",
-      "Задание 1 (20)",
-      "Задание 2 (15)",
-      "Задание 3 (15)",
-      "Задание 4 (20)",
-      "Задание 5 (30)",
+      "Задание 1",
+      "Задание 2",
+      "Задание 3",
+      "Задание 4",
+      "Задание 5",
       "Затраченное время",
       "Итого баллов",
       "Оценка",
@@ -1874,7 +1892,7 @@
     filteredTeacherReports().forEach((item, idx) => {
       const d = item.data;
       const sc = d.scores || {};
-      const tasksInfo = formatSolvedTasksSummary(sc,d.examId||'html-css');
+      const tasksInfo = formatSolvedTasksSummary(sc,d.examId||'html-css',d);
       const sigStatus = item.signatureValid ? "Контрольная сумма совпадает" : "ОШИБКА: контрольная сумма не совпадает!";
       const plagFlags = [];
       if (item.duplicateSession) plagFlags.push("Дубликат Session ID");
@@ -1886,6 +1904,7 @@
         d.fio,
         d.group,
         d.variant,
+        reportTaskPoints(d).join('/'),
         `${tasksInfo.solvedFully}/5 (${tasksInfo.detail})`,
         sc.task1 ?? 0,
         sc.task2 ?? 0,
@@ -1991,7 +2010,7 @@
     const testHeader=document.querySelector('#view-task1 .task-banner p');
     testHeader.textContent=`${exam.data.variants[state.variant].quiz.length} вопросов. Максимум за тест — 20 баллов.`;
     document.querySelectorAll('.tab-btn').forEach(button=>{
-      const n=Number(button.dataset.task);button.innerHTML=`<span class="tab-num">${n}</span> ${escapeHtml(exam.titles[n-1])} <span class="tab-pts">${exam.points[n-1]}б</span>`;
+      const n=Number(button.dataset.task);button.innerHTML=`<span class="tab-num">${n}</span> ${escapeHtml(exam.titles[n-1])} <span class="tab-pts">${taskMax(n)}б</span>`;
     });
   }
 
@@ -2016,7 +2035,7 @@
   function init() {
     window.ExamGuard?.init({ state: () => state, active: () => state.status === 'running' && !isReviewMode && !finishing, save: saveState });
     setupCodeEditors();
-    window.JavaScriptExam.init({state:()=>state,review:()=>isReviewMode,save:saveState});
+    window.JavaScriptExam.init({state:()=>state,review:()=>isReviewMode,save:saveState,max:taskMax});
     for(const exam of Object.values(window.EXAM_REGISTRY)) {
       if(!document.querySelector(`[data-exam="${exam.id}"]`)) {
         const card=document.createElement('button');card.type='button';card.className='exam-card';card.dataset.exam=exam.id;
