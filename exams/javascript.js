@@ -47,7 +47,57 @@
       q('Как переключить класс active у элемента button по клику?', ['button.classList.toggle("active")', 'button.className.toggle("active")', 'button.toggle("active")', 'button.textContent = "active"'])
     ]
   ];
-  const css = 'body{font:15px system-ui;margin:0;padding:20px;background:#f8fafc;color:#17233b}form,.toolbar{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px}input,select,button{font:inherit;padding:9px;border:1px solid #cbd5e1;border-radius:6px}button{cursor:pointer;background:#e8eefc}li{margin:8px 0;padding:12px;background:white;border:1px solid #d5deeb;border-radius:6px}.error{color:#b91c1c}.success{color:#15803d}#stats{font-weight:bold;margin:12px 0}';
+  const css = `body {
+  font: 15px system-ui;
+  margin: 0;
+  padding: 20px;
+  background: #f8fafc;
+  color: #17233b;
+}
+
+form,
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+input,
+select,
+button {
+  font: inherit;
+  padding: 9px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
+
+button {
+  cursor: pointer;
+  background: #e8eefc;
+}
+
+li {
+  margin: 8px 0;
+  padding: 12px;
+  background: white;
+  border: 1px solid #d5deeb;
+  border-radius: 6px;
+}
+
+.error {
+  color: #b91c1c;
+}
+
+.success {
+  color: #15803d;
+}
+
+#stats {
+  font-weight: bold;
+  margin: 12px 0;
+}
+`;
   const criterion = (id, label, pts) => ({ id, label, pts });
   const variants = {};
   for (const variant of [1, 2]) {
@@ -66,26 +116,73 @@
       task2: {
         title:'Функции, условия и циклы', fn, divisor,
         description:`Напишите функцию ${fn}(start, end), возвращающую сумму всех целых чисел от start до end включительно, кратных ${divisor}. Аргументы — целые числа от −10000 до 10000. Если start > end, верните 0. Не выводите ответ вместо return. Можно использовать обычную или стрелочную функцию. Ориентир: 8 минут.`,
+        paragraphs:[`Напишите функцию ${fn}(start, end). Она должна вернуть сумму целых чисел от start до end включительно, кратных ${divisor}.`,'Аргументы — целые числа от −10000 до 10000. Если start > end, верните 0. Учтите отрицательные числа и диапазон из одного числа.','Ответ нужно вернуть через return. Можно использовать обычную или стрелочную функцию и любой подходящий алгоритм. Ориентир: 8 минут.'],
         starterJs:`function ${fn}(start, end) {\n  // Напишите решение\n}\n`,
-        rubric:[criterion('normal','Верная сумма на двух обычных диапазонах',3),criterion('negative','Отрицательные числа и диапазон через ноль',3),criterion('boundary','Одна точка и отсутствие кратных чисел',2),criterion('reverse','Обратный диапазон возвращает 0',2)]
+        rubric:[criterion('normal','Верная сумма на обычных диапазонах',6),criterion('negative','Отрицательные числа и диапазон через ноль',6),criterion('boundary','Одна точка и отсутствие кратных чисел',4),criterion('reverse','Обратный диапазон возвращает 0',4)]
       },
       task3: {
         title:'Массивы объектов', fn:analyze, items,
         description:`Реализуйте ${analyze}(items, minAmount, targetId). Каждый объект содержит id, name, amount, active. Верните объект { filtered, names, total, found }: filtered — активные элементы с amount >= minAmount в исходном порядке; names — их названия; total — сумма их amount; found — первый объект исходного массива с id === targetId либо null. Исходный массив не изменять. Проверка использует разные массивы, в том числе пустой. Ориентир: 12 минут.`,
+        paragraphs:[`Реализуйте функцию ${analyze}(items, minAmount, targetId). Каждый объект массива items содержит id, name, amount, active.`,'Верните объект с четырьмя свойствами: filtered — активные элементы с amount >= minAmount в исходном порядке; names — их названия; total — сумма их amount; found — первый объект исходного массива с id === targetId либо null.','Исходный массив не изменяйте. Проверка использует разные данные, в том числе пустой массив. Способ решения и порядок свойств возвращаемого объекта не важны. Ориентир: 12 минут.'],
         starterJs:`// Пример данных (функция должна работать с любыми входными items):\nconst sampleItems = ${JSON.stringify(items,null,2)};\n\nfunction ${analyze}(items, minAmount, targetId) {\n  // Верните { filtered, names, total, found }\n}\n`,
-        rubric:[criterion('filter','Фильтрация по active и порогу, включая равенство',4),criterion('names','Названия отфильтрованных элементов в исходном порядке',4),criterion('total','Сумма и пустой массив (total = 0)',3),criterion('find','Поиск по id / null и отсутствие изменения исходных данных',4)]
+        rubric:[criterion('filter','Фильтрация по active и порогу, включая равенство',5),criterion('names','Названия отфильтрованных элементов в исходном порядке',5),criterion('total','Сумма и пустой массив (total = 0)',5),criterion('find','Поиск по id / null и отсутствие изменения исходных данных',5)]
       },
       task4: {
         title: service ? 'Калькулятор стоимости ремонта' : 'Калькулятор стоимости заказа', multiplier:service?600:450,
         description:`Сделайте калькулятор: #quantity — количество (целое 1–10), #priority — обычный (1) / срочный (2). Цена единицы — ${service?600:450} ₽. При submit формы #calc-form отмените переход, проверьте количество и покажите в #result только число quantity × цена × priority. При ошибке очистите результат, заполните #error и добавьте ему класс error. При корректном вводе ошибка очищается. На input количества и change приоритета очищайте устаревшие результат и ошибку. Кнопка #reset по click очищает результат и ошибку, возвращает количество и приоритет к 1. Ориентир: 15 минут.`,
-        html:'<h2>Калькулятор</h2><form id="calc-form" novalidate><label>Количество <input id="quantity" type="number" value="1"></label><label>Приоритет <select id="priority"><option value="1">Обычный</option><option value="2">Срочный</option></select></label><button type="submit">Рассчитать</button><button type="button" id="reset">Сбросить</button></form><p id="error" role="alert"></p><output id="result"></output>', css,
+        paragraphs:[`Сделайте калькулятор. В #quantity вводится целое количество от 1 до 10. В #priority выбирается обычный (1) или срочный (2) приоритет. Цена единицы — ${service?600:450} ₽.`,'При отправке формы #calc-form отмените переход страницы, проверьте количество и покажите в #result только число: quantity × цена × priority.','При некорректном вводе очистите результат, покажите сообщение в #error и добавьте ему класс error. При корректном вводе очистите ошибку.','После изменения количества или приоритета очищайте устаревший результат и ошибку. Кнопка #reset должна очистить их и вернуть количество и приоритет к 1.','HTML/CSS уже подготовлены и доступны только для чтения. Напишите JavaScript. Можно использовать свойства onsubmit/onclick, addEventListener или делегирование событий. Ориентир: 15 минут.'],
+        html:`<h2>Калькулятор</h2>
+
+<form id="calc-form" novalidate>
+  <label>
+    Количество
+    <input id="quantity" type="number" value="1">
+  </label>
+
+  <label>
+    Приоритет
+    <select id="priority">
+      <option value="1">Обычный</option>
+      <option value="2">Срочный</option>
+    </select>
+  </label>
+
+  <button type="submit">Рассчитать</button>
+</form>
+<button type="button" id="reset">Сбросить</button>
+
+<p id="error" role="alert"></p>
+<output id="result"></output>
+`, css,
         starterJs:'// HTML и CSS уже подготовлены. Напишите обработчики событий.\n',
-        rubric:[criterion('submit','Submit: расчёт по форме и отсутствие перехода',4),criterion('priority','Изменённый приоритет учитывается в расчёте',3),criterion('validation','Отклоняются пустое, 0, 11 и дробное количество; показана ошибка',4),criterion('events','Input и change очищают устаревший результат',2),criterion('reset','Click по сбросу возвращает исходное состояние',2)]
+        rubric:[criterion('submit','Submit: расчёт по форме и отсутствие перехода',5),criterion('priority','Изменённый приоритет учитывается в расчёте',4),criterion('validation','Отклоняются пустое, 0, 11 и дробное количество; показана ошибка',5),criterion('events','Input и change очищают устаревший результат',3),criterion('reset','Click по сбросу возвращает исходное состояние',3)]
       },
       task5: {
         title:service?'Заявки сервисного центра':'Учёт заказов', records,
         description:`Разработайте ${service?'систему заявок сервисного центра':'систему учёта заказов'}. Данные records уже объявлены в script.js. Сохраняйте изменения в этом массиве объектов. HTML/CSS можно изучать во вкладках, но изменять не требуется. Ориентир: 35 минут. Оставшиеся 10 минут — теория и проверка работы.`,
-        html:`<h2>${service?'Заявки сервисного центра':'Учёт заказов'}</h2><form id="record-form" novalidate><input id="title" placeholder="${service?'Описание заявки':'Название заказа'}"><input id="amount" type="number" placeholder="Стоимость"><button type="submit">Добавить</button></form><p id="error" role="alert"></p><label>Статус <select id="filter"><option value="all">Все</option><option value="new">Новые</option><option value="done">Завершённые</option></select></label><p id="stats"></p><ul id="list"></ul>`, css,
+        paragraphs:[`Разработайте ${service?'систему заявок сервисного центра':'систему учёта заказов'}. Данные records уже объявлены в script.js. Приложение должно показывать список, принимать новые записи через форму и обновлять интерфейс после действий пользователя.`,'Сохраняйте изменения в массиве records. Организовать код можно функциями, обработчиками-свойствами, addEventListener или делегированием. Инициализация сразу, через DOMContentLoaded или load допустима.','HTML/CSS доступны во вкладках только для чтения. Ниже перечислены требования к элементам интерфейса и поведению. Ориентир: 35 минут. Оставшиеся 10 минут — теория и проверка работы.'],
+        html:`<h2>${service?'Заявки сервисного центра':'Учёт заказов'}</h2>
+
+<form id="record-form" novalidate>
+  <input id="title" placeholder="${service?'Описание заявки':'Название заказа'}">
+  <input id="amount" type="number" placeholder="Стоимость">
+  <button type="submit">Добавить</button>
+</form>
+
+<p id="error" role="alert"></p>
+
+<label>
+  Статус
+  <select id="filter">
+    <option value="all">Все</option>
+    <option value="new">Новые</option>
+    <option value="done">Завершённые</option>
+  </select>
+</label>
+
+<p id="stats"></p>
+<ul id="list"></ul>
+`, css,
         starterJs:`const records = ${JSON.stringify(records,null,2)};\n\n// Напишите отображение, обработчики формы, фильтра и кнопок.\n`,
         requirements:[
           'Для каждого объекта отобразите в #list один li с data-id, дочерние элементы .title, .amount, .status (текст new или done), кнопки .toggle-status и .delete. Не вставляйте пользовательские строки как HTML.',
@@ -97,7 +194,7 @@
           '#stats всегда содержит общее число объектов, число done и сумму amount ВСЕХ объектов в формате «Всего: N; Завершено: D; Сумма: S». Статистика обновляется после каждого изменения, независимо от фильтра.',
           'Не используйте хранилища браузера, запросы, асинхронный код или сторонние библиотеки. Допустимы любые синхронные решения изученными средствами при соблюдении DOM-контракта.'
         ],
-        rubric:[criterion('initial','Исходный массив показан с правильными данными и кнопками',5),criterion('add','Повторное добавление, уникальные id и числовая стоимость в records',7),criterion('validation','Некорректные данные отклоняются с сообщением',6),criterion('status','Переключение статуса в обе стороны с обновлением массива',5),criterion('filter','Фильтрация all / new / done и сохранение выбранного фильтра',5),criterion('delete','Удаление выбранного объекта из массива и DOM',5),criterion('stats','Корректная статистика после добавления, удаления и смены статуса',5),criterion('text','Введённый текст отображается как текст, не исполняется как HTML',2)]
+        rubric:[criterion('initial','Исходный массив показан с правильными данными и кнопками',2),criterion('add','Повторное добавление, уникальные id и числовая стоимость в records',4),criterion('validation','Некорректные данные отклоняются с сообщением',3),criterion('status','Переключение статуса в обе стороны с обновлением массива',3),criterion('filter','Фильтрация all / new / done и сохранение выбранного фильтра',2),criterion('delete','Удаление выбранного объекта из массива и DOM',2),criterion('stats','Корректная статистика после добавления, удаления и смены статуса',3),criterion('text','Введённый текст отображается как текст, не исполняется как HTML',1)]
       }
     };
   }

@@ -19,11 +19,11 @@ for(const variant of [1,2]) test(`JavaScript variant ${variant}: all behavioral 
     const source=solutions[`task${n}`](tasks[`task${n}`]);
     const result=await page.evaluate(async({n,source,variant})=>window.JavaScriptExam.grade(n,source,variant),{n,source,variant});
     expect(result.checks.filter(c=>!c.ok),JSON.stringify(result)).toEqual([]);
-    expect(result.score).toBe([0,0,10,15,15,40][n]);
+    expect(result.score).toBe(20);
   }
   const partial=`function ${tasks.task3.fn}(items,minAmount,targetId){const filtered=items.filter(x=>x.active&&x.amount>=minAmount);return {filtered,names:filtered.map(x=>x.name),total:-1,found:null};}`;
   const result=await page.evaluate(async({partial,variant})=>window.JavaScriptExam.grade(3,partial,variant),{partial,variant});
-  expect(result.score).toBe(8);
+  expect(result.score).toBe(10);
 });
 
 test('JavaScript interactive preview, errors, timeout, isolation and offline editor',async({page})=>{
@@ -59,7 +59,7 @@ test('JavaScript submission snapshots, no-PIN read-only answers, reload, indepen
   for(const n of [2,3,4,5])await code(page,n,solutions[`task${n}`](tasks[`task${n}`]));
   const first=(await state(page)).quizOrder[0].origIdx;const wrong=(tasks.quiz[first].correctIndex+1)%4;await page.locator('.quiz-card').nth(0).locator(`input[value="${wrong}"]`).check();
   await page.locator('#btn-finish-exam').click();await page.locator('#confirm-modal-ok').click();await expect(page.locator('#results-screen')).toHaveClass(/active/,{timeout:20000});
-  const saved=await state(page);expect(saved.results.totalScore).toBeGreaterThanOrEqual(80);expect(saved.signedReport.reportFormatVersion).toBe(4);expect(saved.signedReport.gradingResults.task5.score).toBe(40);
+  const saved=await state(page);expect(saved.results.totalScore).toBeGreaterThanOrEqual(80);expect(saved.signedReport.reportFormatVersion).toBe(5);expect(saved.signedReport.gradingResults.task5.score).toBe(20);
   const archiveBefore=await page.evaluate(()=>localStorage.getItem('html_css_exam_archive_v1'));
   await page.locator('#btn-review-from-results').click();await expect(page.locator('#auth-modal')).toBeHidden();await expect(page.locator('.quiz-review-unanswered')).toHaveCount(19);await expect(page.locator('.opt-correct')).toHaveCount(20);
   await expect(page.locator('.opt-wrong')).toHaveCount(1);await expect(page.locator('.quiz-review-fail')).toContainText('Неверно');

@@ -15,6 +15,13 @@ function instrument(source) {
       if (key === 'loc') continue;
       if (Array.isArray(value)) value.forEach(visit); else if (value && typeof value === 'object') visit(value);
     }
+    // Keep an observation-only reference to the required model even if it is
+    // declared inside DOMContentLoaded/load or reassigned by filter().
+    const statements = ['Program','BlockStatement'].includes(node.type) ? 'body' : node.type === 'SwitchCase' ? 'consequent' : null;
+    if(statements)node[statements]=node[statements].flatMap(statement=>{
+      const capture=statement.type==='VariableDeclaration'&&statement.declarations.some(declaration=>declaration.id.type==='Identifier'&&declaration.id.name==='records');
+      return capture?[statement,{type:'ExpressionStatement',expression:{type:'CallExpression',callee:{type:'Identifier',name:'__devexamCaptureRecords'},arguments:[{type:'ArrowFunctionExpression',params:[],body:{type:'Identifier',name:'records'},expression:true,async:false,generator:false}],optional:false}}]:[statement];
+    });
     if (['ForStatement','ForInStatement','ForOfStatement','WhileStatement','DoWhileStatement'].includes(node.type)) {
       if (node.body.type !== 'BlockStatement') node.body = {type:'BlockStatement',body:[node.body]};
       node.body.body.unshift(guardStatement());
@@ -45,7 +52,7 @@ function bootstrap(config) {
     try { Object.defineProperty(globalThis,name,{value:()=>{throw new Error('Внешние обращения отключены');},writable:false,configurable:false}); } catch {}
   }
   document.addEventListener('click', event => { if (event.target.closest('a')) event.preventDefault(); },true);
-  document.addEventListener('submit', event => event.preventDefault());
+  document.addEventListener('submit', event => { if(!config.grading)event.preventDefault(); });
   document.addEventListener('contextmenu', event => { event.preventDefault(); send('guard','context_menu'); },true);
   document.addEventListener('keydown', event => {
     const key=(event.code.startsWith('Key')?event.code.slice(3):event.key).toLowerCase();
@@ -77,18 +84,19 @@ function create({host,code,html='',css='',harness='',compute=false,onConsole=()=
   // allow-forms enables the submit event; CSP form-action 'none' blocks navigation.
   iframe.setAttribute('sandbox','allow-scripts allow-forms');
   iframe.setAttribute('allow',"camera 'none'; microphone 'none'; geolocation 'none'; fullscreen 'none'");
-  const budget=`const __devexamNow = performance.now.bind(performance); let __devexamDeadline=__devexamNow()+700, __devexamSteps=0; const __devexamBudget=()=>{if(++__devexamSteps>500000||__devexamNow()>__devexamDeadline)throw new Error('Превышено время выполнения: цикл или рекурсия');};`;
+  const budget=`const __devexamNow = performance.now.bind(performance); let __devexamDeadline=__devexamNow()+700, __devexamSteps=0; const __devexamBudget=()=>{if(++__devexamSteps>500000||__devexamNow()>__devexamDeadline)throw new Error('Превышено время выполнения: цикл или рекурсия');};let __devexamRecordsGetter;const __devexamCaptureRecords=getter=>{if(!__devexamRecordsGetter)__devexamRecordsGetter=getter;};const __devexamReadRecords=()=>__devexamRecordsGetter?__devexamRecordsGetter():globalThis.records;`;
   const trailer=harness || 'null';
   const common=`${budget}\n${transformed}\n;const __devexamResult=(()=>{${trailer}})();`;
   let program, workerSource;
   if(compute) {
     workerSource=`'use strict';for(const name of ['fetch','XMLHttpRequest','WebSocket','Worker','importScripts'])Object.defineProperty(self,name,{value:()=>{throw new Error('Внешние обращения отключены');},writable:false,configurable:false});let lines=0;for(const level of ['log','warn','error'])console[level]=(...values)=>{if(lines++<100)self.postMessage({kind:'console',level,values:values.map(x=>String(x).slice(0,2000)).slice(0,20)});};try{${common}\nself.postMessage({kind:'result',data:__devexamResult});}catch(error){self.postMessage({kind:'error',data:error.name+': '+error.message});}`;
   } else {
-    program=`(()=>{'use strict';try{${budget}\nconst __devexamPost=parent.postMessage.bind(parent);const __devexamSend=(kind,data)=>__devexamPost({devexam:${JSON.stringify(token)},kind,data},'*');\nfor(const type of ['click','submit','change','input'])document.addEventListener(type,event=>{if(event.isTrusted){__devexamDeadline=__devexamNow()+700;__devexamSteps=0;}},true);\n${transformed}\n;const __devexamResult=(()=>{${trailer}})();__devexamSend('result',__devexamResult);__devexamSend('done',null);}catch(error){parent.postMessage({devexam:${JSON.stringify(token)},kind:'error',data:error.name+': '+error.message},'*');parent.postMessage({devexam:${JSON.stringify(token)},kind:'done'},'*');}})();`;
+    const execute=`()=>{try{__devexamDeadline=__devexamNow()+700;__devexamSteps=0;const __devexamResult=(()=>{${trailer}})();__devexamSend('result',__devexamResult);}catch(error){__devexamSend('error',error.name+': '+error.message);}__devexamSend('done',null);}`;
+    program=`(()=>{'use strict';try{${budget}\nconst __devexamPost=parent.postMessage.bind(parent);const __devexamSend=(kind,data)=>__devexamPost({devexam:${JSON.stringify(token)},kind,data},'*');const __devexamListen=window.addEventListener.bind(window),__devexamSchedule=window.setTimeout.bind(window);\nfor(const type of ['click','submit','change','input'])document.addEventListener(type,event=>{if(event.isTrusted){__devexamDeadline=__devexamNow()+700;__devexamSteps=0;}},true);\n${transformed}\n;const __devexamExecute=${execute};const __devexamAfterLoad=()=>__devexamSchedule(__devexamExecute,0);if(document.readyState==='complete')__devexamAfterLoad();else __devexamListen('load',__devexamAfterLoad,{once:true});}catch(error){parent.postMessage({devexam:${JSON.stringify(token)},kind:'error',data:error.name+': '+error.message},'*');parent.postMessage({devexam:${JSON.stringify(token)},kind:'done'},'*');}})();`;
   }
   // Only trusted exam templates enter srcdoc. Student HTML/CSS are not executable tabs.
   const policy=`default-src 'none'; script-src 'nonce-${nonce}' blob:; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; worker-src blob:; child-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'`;
-  const config={token,nonce,program,workerSource};
+  const config={token,nonce,program,workerSource,grading:Boolean(harness)};
   let resolveResult;
   let timeout;
   const promise=new Promise(resolve=>{resolveResult=resolve;});

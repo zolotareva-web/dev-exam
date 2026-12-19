@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="frame-src 'self' blob:;">
   <title>DevExam — экзаменационная платформа</title>
-  <link rel="stylesheet" href="style.css?v=universal-exams-1">
-  <link rel="stylesheet" href="assets/editor/editor.css?v=universal-exams-1">
+  <link rel="stylesheet" href="style.css?v=editor-scoring-2">
+  <link rel="stylesheet" href="assets/editor/editor.css?v=editor-scoring-2">
 </head>
 <body>
   <!-- Экран входа -->
@@ -37,7 +37,7 @@
         </div>
         <div class="rule-card">
           <div class="rule-value">5 частей</div>
-          <div class="rule-label">Тест и практика</div>
+          <div class="rule-label">Каждое задание — 20 баллов</div>
         </div>
       </div>
 
@@ -91,16 +91,16 @@
           <span class="tab-num">1</span> Тест <span class="tab-pts">20б</span>
         </button>
         <button type="button" class="tab-btn" data-task="2">
-          <span class="tab-num">2</span> HTML <span class="tab-pts">15б</span>
+          <span class="tab-num">2</span> HTML <span class="tab-pts">20б</span>
         </button>
         <button type="button" class="tab-btn" data-task="3">
-          <span class="tab-num">3</span> Карточка <span class="tab-pts">15б</span>
+          <span class="tab-num">3</span> Карточка <span class="tab-pts">20б</span>
         </button>
         <button type="button" class="tab-btn" data-task="4">
           <span class="tab-num">4</span> Flexbox <span class="tab-pts">20б</span>
         </button>
         <button type="button" class="tab-btn" data-task="5">
-          <span class="tab-num">5</span> Макет <span class="tab-pts">30б</span>
+          <span class="tab-num">5</span> Макет <span class="tab-pts">20б</span>
         </button>
       </nav>
 
@@ -139,7 +139,7 @@
           <div class="pane-left">
             <div class="task-spec-card">
               <div class="spec-header">
-                <h2>Задание 2. HTML-структура <span class="pts-tag">15 баллов</span></h2>
+                <h2>Задание 2. HTML-структура <span class="pts-tag">20 баллов</span></h2>
               </div>
               <p id="t2-desc" class="spec-desc"></p>
               <ul id="t2-reqs" class="req-list"></ul>
@@ -175,7 +175,7 @@
           <div class="pane-left">
             <div class="task-spec-card">
               <div class="spec-header">
-                <h2 id="t3-title">Задание 3. Оформление карточки <span class="pts-tag">15 баллов</span></h2>
+                <h2 id="t3-title">Задание 3. Оформление карточки <span class="pts-tag">20 баллов</span></h2>
               </div>
               <p id="t3-desc" class="spec-desc"></p>
               <ul id="t3-reqs" class="req-list"></ul>
@@ -262,7 +262,7 @@
           <div class="pane-left">
             <div class="task-spec-card compact-spec">
               <div class="spec-header">
-                <h2 id="t5-title">Задание 5. Вёрстка по макету <span class="pts-tag">30 баллов</span></h2>
+                <h2 id="t5-title">Задание 5. Вёрстка по макету <span class="pts-tag">20 баллов</span></h2>
               </div>
               <p id="t5-desc" class="spec-desc"></p>
               <ul id="t5-reqs" class="req-list"></ul>
@@ -493,13 +493,13 @@
     <div><button id="guard-return" type="button" class="btn btn-danger">Вернуться в полный экран</button>
     <button id="guard-dismiss" type="button" class="btn btn-outline">Понятно</button></div>
   </aside>
-  <script defer src="exam-guard.js?v=universal-exams-1"></script>
-  <script defer src="assets/editor/editor.js?v=universal-exams-1"></script>
+  <script defer src="exam-guard.js?v=editor-scoring-2"></script>
+  <script defer src="assets/editor/editor.js?v=editor-scoring-2"></script>
   <script defer src="questions.js"></script>
   <script defer src="exams/javascript.js"></script>
   <script defer src="exams/registry.js"></script>
   <script defer src="assets/runtime/runtime.js"></script>
   <script defer src="javascript-exam.js"></script>
-  <script defer src="app.js?v=universal-exams-1"></script>
+  <script defer src="app.js?v=editor-scoring-2"></script>
 </body>
 </html>

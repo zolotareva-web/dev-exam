@@ -68,6 +68,7 @@ window.ExamEditor = {
     const editor = monaco.editor.create(host, {
       model, automaticLayout: true, minimap: { enabled: false },
       fontSize: 14, lineHeight: 22, tabSize: 2, insertSpaces: true,
+      lineNumbers: 'on', lineNumbersMinChars: 4, lineDecorationsWidth: 12,
       scrollBeyondLastLine: false, fixedOverflowWidgets: true,
       quickSuggestions: { other: true, comments: false, strings: true },
       quickSuggestionsDelay: 100, snippetSuggestions: 'top', tabCompletion: 'on',
